@@ -52,13 +52,13 @@
 /* ---- bridge ---- */
 .gr-bridge{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,180px) minmax(0,1fr);width:100%;max-width:1060px;height:100%;align-items:stretch;--pc:min(118px,calc((100vh - 230px) / 5.3))}
 .gr-col{display:flex;flex-direction:column;justify-content:space-evenly;gap:10px;min-height:0}
-.gr-left{align-items:flex-end}.gr-right{align-items:flex-start}
+.gr-colL{align-items:flex-end}.gr-colR{align-items:flex-start}
 .gr-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .gr-path{fill:none;stroke-width:6;stroke-linecap:round;opacity:.85}
 .gr-chip{min-width:260px;max-width:100%;min-height:58px;padding:10px 26px;border-radius:22px;background:#fff!important;border:4px solid #F0E2D0!important;box-shadow:0 6px 0 rgba(59,47,42,.08);font-size:clamp(20px,2.1vw,27px);font-weight:900;text-align:center;transition:transform .2s,box-shadow .2s}
 .gr-chip.gr-done{background:#F7FCF5!important}
-.gr-right .gr-pcard{width:var(--pc);height:var(--pc);padding:7px;border-radius:20px}
-.gr-right .gr-pcard.gr-done{opacity:.9}
+.gr-colR .gr-pcard{width:var(--pc);height:var(--pc);padding:7px;border-radius:20px}
+.gr-colR .gr-pcard.gr-done{opacity:.9}
 
 /* ---- sentences ---- */
 .gr-sent{display:flex;flex-direction:column;align-items:center;gap:22px;width:100%;max-width:1060px}

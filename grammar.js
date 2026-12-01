@@ -94,7 +94,7 @@
       var items = rounds[ri];
       ui.area.innerHTML = '';
       var wrap = el('div', 'gr-bridge');
-      var left = el('div', 'gr-col gr-left'), right = el('div', 'gr-col gr-right');
+      var left = el('div', 'gr-col gr-colL'), right = el('div', 'gr-col gr-colR');
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'gr-lines');
       wrap.appendChild(left); wrap.appendChild(el('div', 'gr-gapcol')); wrap.appendChild(right); wrap.appendChild(svg); ui.area.appendChild(wrap);
       var leftOrder = shuffle(items), rightOrder = shuffle(items);
