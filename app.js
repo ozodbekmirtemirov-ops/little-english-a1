@@ -40,6 +40,7 @@ function freshState() {
     events: [], current: null, lastDay: null, streak: 0, rewards: [], grammar: {} };
 }
 let S = freshState();
+let VIEW_MODE = false;
 let db = null;
 function idbOpen() {
   return new Promise(res => {
@@ -55,14 +56,34 @@ function idbGet(k) { return new Promise(res => { if (!db) return res(null); try 
 function idbPut(k, v) { return new Promise(res => { if (!db) return res(false); try { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(true); tx.onerror = () => res(false); } catch (e) { res(false); } }); }
 let saveTimer = null;
 function save(now) {
+  if (VIEW_MODE) return;
   clearTimeout(saveTimer);
   const go = () => {
     const json = JSON.stringify(S);
     idbPut('state', json);
+    cloudPush();
     try { localStorage.setItem('lea1-state', json); } catch (e) {}
   };
   if (now) go(); else saveTimer = setTimeout(go, 250);
 }
+/* ================= CLOUD COPY (read-only progress view for the family) ================= */
+const CLOUD_URL = 'https://snvanpqpevlygbhsevsa.supabase.co/rest/v1/rpc/', CLOUD_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNudmFucHFwZXZseWdiaHNldnNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNTAwODMsImV4cCI6MjExMDgyNjA4M30.fVwsoETnjzJpsZjHS26YBkIH5ZoLWVdnROsPIwzYBQ8', CLOUD_APP = 'a1';
+let cloudTimer = null, cloudBusy = false, cloudLast = '';
+function cloudHeaders() { return { 'Content-Type': 'application/json', apikey: CLOUD_KEY, Authorization: 'Bearer ' + CLOUD_KEY }; }
+function cloudPush(delay) { if (VIEW_MODE || cloudTimer) return; cloudTimer = setTimeout(() => { cloudTimer = null; cloudSend(); }, delay == null ? 6000 : delay); }
+async function cloudSend(final) {
+  if (VIEW_MODE || cloudBusy || !S.cloudId || !S.name) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const json = JSON.stringify(S); if (json === cloudLast) return;
+  cloudBusy = true;
+  try {
+    const body = '{"p_app":"' + CLOUD_APP + '","p_device":' + JSON.stringify(S.cloudId) + ',"p_name":' + JSON.stringify(S.name || '') + ',"p_state":' + json + '}';
+    const r = await fetch(CLOUD_URL + 'lea_push', { method: 'POST', headers: cloudHeaders(), body, keepalive: !!final && body.length < 60000 });
+    if (r.ok) cloudLast = json;
+  } catch (e) {}
+  cloudBusy = false;
+}
+window.addEventListener('online', () => cloudPush(1500));
 async function load() {
   await idbOpen();
   let raw = await idbGet('state');
@@ -75,9 +96,11 @@ async function load() {
     S.settings.newPerDay = 10; S.settings.dailyGoal = 10; S.v = 2;
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if (!S.cloudId) { try { S.cloudId = crypto.randomUUID(); } catch (e) { S.cloudId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } save(true); }
+  cloudPush(4000);
 }
 window.addEventListener('pagehide', () => save(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(true); clearTimeout(cloudTimer); cloudTimer = null; cloudSend(true); } });
 
 /* ================= WORDS ================= */
 function allWords() { return D.WORDS.concat(S.custom || []).map(w => S.edits[w.id] ? Object.assign({}, w, S.edits[w.id]) : w); }
@@ -1123,10 +1146,36 @@ const LEA = window.LEA = {
 };
 
 /* ================= BOOT ================= */
+async function viewBoot(code) {
+  VIEW_MODE = true;
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#3B2F2A;color:#fff;font:600 15px/1.3 Inter,system-ui,sans-serif;padding:8px 14px;text-align:center';
+  bar.textContent = 'Загружаю прогресс…'; document.body.appendChild(bar);
+  let rows = [];
+  try {
+    const r = await fetch(CLOUD_URL + 'lea_view', { method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_code: code }) });
+    if (!r.ok) throw new Error('code');
+    rows = (await r.json()).filter(x => x.app === CLOUD_APP);
+  } catch (e) { bar.textContent = 'Не получилось загрузить прогресс (нет интернета или неверная ссылка).'; return; }
+  if (!rows.length) { bar.textContent = 'Пока нет данных: приложение ещё не открывали с интернетом после обновления.'; return; }
+  const want = (location.hash.match(/dev=([\w-]+)/) || [])[1];
+  const row = rows.find(x => x.device_id === want) || rows[0];
+  const o = row.state || {};
+  S = Object.assign(freshState(), o); S.settings = Object.assign({}, DEFAULT_SETTINGS, o.settings || {});
+  invalidateWords();
+  const t = new Date(row.updated_at);
+  const p = n => String(n).padStart(2, '0');
+  bar.textContent = 'Только просмотр · ' + (row.child_name || 'без имени') + ' · обновлено ' + p(t.getDate()) + '.' + p(t.getMonth() + 1) + ' ' + p(t.getHours()) + ':' + p(t.getMinutes());
+  const realGo = go;
+  go = function (name, arg) { return realGo('parent', arg); };
+  realGo('parent');
+}
 async function boot() {
   fit();
   const ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'overlay'; document.body.appendChild(ov);
   const tr = document.createElement('div'); tr.className = 'tour'; tr.id = 'tour'; document.body.appendChild(tr);
+  const viewCode = (location.hash.match(/view=([\w-]+)/) || [])[1];
+  if (viewCode) { await viewBoot(viewCode); return; }
   await load();
   document.body.classList.toggle('calm', !!S.settings.calm);
   document.addEventListener('pointerdown', () => ac(), { once: true });
